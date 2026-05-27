@@ -103,14 +103,6 @@ export default function ScrollZone() {
   return (
     <section ref={zoneRef} id="home" className="scroll-zone">
 
-      {/* ── Left indicators ─────────────────────────────────────────── */}
-      <div className="hero-indicators">
-        <span ref={el => dotsRef.current[0] = el} className="indicator active">01</span>
-        <span className="indicator-line" />
-        <span ref={el => dotsRef.current[1] = el} className="indicator">02</span>
-        <span ref={el => dotsRef.current[2] = el} className="indicator">03</span>
-      </div>
-
       {/* ── Sticky 100vh viewport ────────────────────────────────────── */}
       <div className="sticky-vp">
 
@@ -121,6 +113,14 @@ export default function ScrollZone() {
 
         {/* Left-side smoke gradient so headline text stays legible over the panels */}
         <div className="canvas-vignette" />
+
+        {/* ── Left indicators (inside sticky so they're always visible) ── */}
+        <div className="hero-indicators">
+          <span ref={el => dotsRef.current[0] = el} className="indicator active">01</span>
+          <span className="indicator-line" />
+          <span ref={el => dotsRef.current[1] = el} className="indicator">02</span>
+          <span ref={el => dotsRef.current[2] = el} className="indicator">03</span>
+        </div>
 
         {/* ────────────────── PHASE 0 — Hero text ────────────────────── */}
         <div ref={phase0} className="sz-phase phase-hero">
@@ -221,20 +221,20 @@ export default function ScrollZone() {
           </a>
         </div>
 
-      </div>{/* end .sticky-vp */}
+        {/* ── Right social column (inside sticky) ─────────────────────── */}
+        <div className="hero-social">
+          <a href="https://www.linkedin.com/company/nova-formworks"
+             target="_blank" rel="noopener noreferrer"
+             className="social-icon" title="LinkedIn">in</a>
+          <a href="https://www.youtube.com/@NovaFormworks"
+             target="_blank" rel="noopener noreferrer"
+             className="social-icon" title="YouTube">&#9654;</a>
+          <a href="https://www.instagram.com/novaformworks"
+             target="_blank" rel="noopener noreferrer"
+             className="social-icon" title="Instagram">&#9674;</a>
+        </div>
 
-      {/* ── Right social column ──────────────────────────────────────── */}
-      <div className="hero-social">
-        <a href="https://www.linkedin.com/company/nova-formworks"
-           target="_blank" rel="noopener noreferrer"
-           className="social-icon" title="LinkedIn">in</a>
-        <a href="https://www.youtube.com/@NovaFormworks"
-           target="_blank" rel="noopener noreferrer"
-           className="social-icon" title="YouTube">&#9654;</a>
-        <a href="https://www.instagram.com/novaformworks"
-           target="_blank" rel="noopener noreferrer"
-           className="social-icon" title="Instagram">&#9674;</a>
-      </div>
+      </div>{/* end .sticky-vp */}
 
     </section>
   )
