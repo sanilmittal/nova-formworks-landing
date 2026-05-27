@@ -47,6 +47,12 @@ export default function ScrollZone() {
     const zone = zoneRef.current
     if (!zone) return
 
+    // smoothstep easing — gives all transitions a cinematic ease-in-out
+    const clamp01 = (x) => Math.max(0, Math.min(1, x))
+    const smooth  = (t) => { const x = clamp01(t); return x * x * (3 - 2 * x) }
+    // Map a linear range [a→b] of p into a smoothed 0→1
+    const ramp = (p, a, b) => smooth((p - a) / (b - a))
+
     function update() {
       const { top } = zone.getBoundingClientRect()
       const scrollable = zone.offsetHeight - window.innerHeight
@@ -55,39 +61,38 @@ export default function ScrollZone() {
 
       scrollStore.progress = p
 
-      // ── Phase 0 ── visible 0→0.28, fade 0.28→0.36
+      /* ── Phase 0 ── HOLD 0→0.26, EASE OUT 0.26→0.40 ───────────── */
       if (phase0.current) {
-        const alpha = p < 0.28 ? 1 : Math.max(0, 1 - (p - 0.28) * 12.5)
-        const lift  = p > 0.28 ? (p - 0.28) * -160 : 0
-        phase0.current.style.opacity   = alpha
-        phase0.current.style.transform = `translateY(${lift}px)`
-        phase0.current.style.pointerEvents = alpha > 0.1 ? 'auto' : 'none'
+        const fadeOut = ramp(p, 0.26, 0.40)
+        const alpha   = 1 - fadeOut
+        const lift    = -fadeOut * 90
+        phase0.current.style.opacity        = alpha
+        phase0.current.style.transform      = `translateY(${lift}px)`
+        phase0.current.style.pointerEvents  = alpha > 0.15 ? 'auto' : 'none'
       }
 
-      // ── Phase 1 ── fade in 0.33→0.43, hold 0.43→0.63, fade out 0.63→0.73
+      /* ── Phase 1 ── EASE IN 0.32→0.46, HOLD, EASE OUT 0.60→0.74 ── */
       if (phase1.current) {
-        const alpha =
-          p < 0.33 ? 0 :
-          p < 0.43 ? (p - 0.33) * 10 :
-          p < 0.63 ? 1 :
-          Math.max(0, 1 - (p - 0.63) * 10)
-        const slide = (1 - Math.min(1, Math.max(0, (p - 0.33) * 10))) * 50
-        phase1.current.style.opacity   = alpha
-        phase1.current.style.transform = `translateX(-${slide}px)`
-        phase1.current.style.pointerEvents = 'none'
+        const fadeIn  = ramp(p, 0.32, 0.46)
+        const fadeOut = ramp(p, 0.60, 0.74)
+        const alpha   = fadeIn * (1 - fadeOut)
+        const slide   = (1 - fadeIn) * 56 - fadeOut * 32   // slides in from left, drifts out
+        phase1.current.style.opacity        = alpha
+        phase1.current.style.transform      = `translateX(${-slide}px)`
+        phase1.current.style.pointerEvents  = 'none'
       }
 
-      // ── Phase 2 ── fade in 0.68→0.78, hold to end
+      /* ── Phase 2 ── EASE IN 0.68→0.82 then HOLD ──────────────── */
       if (phase2.current) {
-        const alpha = p < 0.68 ? 0 : Math.min(1, (p - 0.68) * 10)
-        const rise  = (1 - alpha) * 36
-        phase2.current.style.opacity   = alpha
-        phase2.current.style.transform = `translateY(${rise}px)`
-        phase2.current.style.pointerEvents = alpha > 0.1 ? 'auto' : 'none'
+        const fadeIn = ramp(p, 0.68, 0.82)
+        const rise   = (1 - fadeIn) * 44
+        phase2.current.style.opacity        = fadeIn
+        phase2.current.style.transform      = `translateY(${rise}px)`
+        phase2.current.style.pointerEvents  = fadeIn > 0.15 ? 'auto' : 'none'
       }
 
-      // ── Indicator dots ──
-      const activePhase = p < 0.35 ? 0 : p < 0.65 ? 1 : 2
+      /* ── Indicator dots ── */
+      const activePhase = p < 0.36 ? 0 : p < 0.66 ? 1 : 2
       scrollStore.phase = activePhase
       dotsRef.current.forEach((el, i) => {
         if (!el) return

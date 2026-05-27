@@ -2,219 +2,287 @@ import { useRef, useMemo } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { scrollStore } from '../scrollStore'
 
-// ─── Dimensions (artistically scaled for 3D drama) ───────────────────────────
-const PW = 0.90    // panel width
-const PH = 2.35    // panel height
-const PD = 0.22    // panel depth (exaggerated to show side profile)
-const SEAM  = 0.012 // visible joint between panels
+/* ═══════════════════════════════════════════════════════════════════
+   FORMWORK PANEL — solid greyish holographic body with rectangular
+   side slots and a steel ladder reinforcement frame on the back.
 
-// rib grid
-const H_RIBS = 24  // horizontal rib count
-const V_RIBS = 7   // vertical rib count
-const RIB_W  = 0.018  // rib bar width
-const RIB_D  = PD * 0.82  // ribs run most of the depth
+   Storyboard:
+     p 0.00 – 0.20   four panels lying side-by-side as a wall section
+     p 0.20 – 0.72   panels glide + rotate into a 4-sided column
+     p 0.65 – 1.00   horizontal wallers wrap around the column
 
-// ladder frame behind
-const F_RUNGS = 20
-const F_T = 0.022  // frame tube size
-const F_DEPTH = PD + 0.04 // frame protrudes slightly beyond panel back
+   Motion philosophy:
+     - No impulse spin. All motion is target-driven + critically-damped.
+     - Whole-assembly drifts on a slow time-based orbit (~one rev / 60s)
+       so you always see multiple faces.
+     - Scroll smoothly interpolates an "assembly state" 0→1.
+   ═══════════════════════════════════════════════════════════════════ */
 
-// ─── Single panel: skeletal open structure so you see through it ──────────────
-function Panel({ position = [0, 0, 0], showLeftPins = false, showRightPins = false }) {
+const PW = 0.95        // panel width
+const PH = 2.40        // panel height
+const PD = 0.075       // panel depth (≈75 mm — realistic)
+const SEAM = 0.006     // hairline joint between row panels
 
-  const hRibYs = useMemo(() => {
-    const n = H_RIBS
-    return Array.from({ length: n }, (_, i) => -PH / 2 + (PH / (n - 1)) * i)
+const SLOT_COUNT = 5
+const SLOT_W = 0.014   // slot opening across the edge — thin
+const SLOT_H = 0.062   // slot tall dimension — compact
+const SLOT_D = 0.034   // slot depth (sits within panel thickness)
+
+/* ── easing ────────────────────────────────────────────────────────── */
+const clamp01 = (x) => Math.max(0, Math.min(1, x))
+const smoothstep = (t) => { const x = clamp01(t); return x * x * (3 - 2 * x) }
+const lerp = (a, b, t) => a + (b - a) * t
+
+/* ═══════════════════════════════════════════════════════════════════
+   PANEL — a single formwork panel
+   ═══════════════════════════════════════════════════════════════════ */
+function Panel() {
+  const slotYs = useMemo(() => {
+    const n = SLOT_COUNT
+    const reach = PH * 0.42
+    return Array.from({ length: n }, (_, i) => -reach + (2 * reach / (n - 1)) * i)
   }, [])
-
-  const vRibXs = useMemo(() => {
-    const n = V_RIBS
-    return Array.from({ length: n }, (_, i) => -PW / 2 + (PW / (n - 1)) * i)
-  }, [])
-
-  const frameRungYs = useMemo(() => {
-    const n = F_RUNGS
-    return Array.from({ length: n }, (_, i) => -PH / 2 + (PH / (n - 1)) * i)
-  }, [])
-
-  const pinYs = useMemo(() => [-PH * 0.35, 0, PH * 0.35], [])
-
-  // z positions
-  const ribZ    = 0                    // ribs centred in depth
-  const frameZ  = -(PD / 2 + 0.02)    // frame sits behind the rib plane
 
   return (
-    <group position={position}>
-
-      {/* ── Ghost face plate — barely visible, gives holographic glint ─ */}
-      <mesh renderOrder={2}>
-        <boxGeometry args={[PW, PH, 0.008]} />
+    <group>
+      {/* ── Main panel body — solid light grey, subtle holographic ── */}
+      <mesh>
+        <boxGeometry args={[PW, PH, PD]} />
         <meshPhysicalMaterial
-          color="#dce2ee"
-          metalness={0.18}
-          roughness={0.04}
-          transparent
-          opacity={0.22}
-          depthWrite={false}
-          iridescence={1.0}
-          iridescenceIOR={2.4}
+          color="#cad0db"
+          metalness={0.42}
+          roughness={0.14}
+          iridescence={0.78}
+          iridescenceIOR={2.10}
+          iridescenceThicknessRange={[180, 720]}
+          clearcoat={0.75}
+          clearcoatRoughness={0.18}
+          sheen={0.35}
+          sheenColor="#e0e6f4"
         />
       </mesh>
 
-      {/* ── Horizontal ribs ────────────────────────────────────────────── */}
-      {hRibYs.map((y, i) => (
-        <mesh key={`hr${i}`} position={[0, y, ribZ]} renderOrder={1}>
-          <boxGeometry args={[PW - 0.03, RIB_W, RIB_D]} />
-          <meshPhysicalMaterial
-            color="#d2d6e0"
-            metalness={0.28}
-            roughness={0.22}
-            iridescence={0.40}
-            iridescenceIOR={1.6}
-          />
-        </mesh>
-      ))}
-
-      {/* ── Vertical ribs ──────────────────────────────────────────────── */}
-      {vRibXs.map((x, i) => (
-        <mesh key={`vr${i}`} position={[x, 0, ribZ + 0.003]} renderOrder={1}>
-          <boxGeometry args={[RIB_W, PH - 0.03, RIB_D + 0.006]} />
-          <meshPhysicalMaterial
-            color="#ccd1dc"
-            metalness={0.30}
-            roughness={0.22}
-            iridescence={0.40}
-            iridescenceIOR={1.6}
-          />
-        </mesh>
-      ))}
-
-      {/* ── Ladder frame — outer perimeter ─────────────────────────────── */}
-      {/* Top */}
-      <mesh position={[0, PH / 2, frameZ]}>
-        <boxGeometry args={[PW + F_T * 2, F_T, F_DEPTH]} />
-        <meshStandardMaterial color="#141620" metalness={0.96} roughness={0.04} />
+      {/* ── Top edge — thin dark reinforcement trim ── */}
+      <mesh position={[0, PH / 2 + 0.001, 0]}>
+        <boxGeometry args={[PW + 0.002, 0.022, PD + 0.006]} />
+        <meshStandardMaterial color="#2a2f3d" metalness={0.88} roughness={0.22} />
       </mesh>
-      {/* Bottom */}
-      <mesh position={[0, -PH / 2, frameZ]}>
-        <boxGeometry args={[PW + F_T * 2, F_T, F_DEPTH]} />
-        <meshStandardMaterial color="#141620" metalness={0.96} roughness={0.04} />
-      </mesh>
-      {/* Left post */}
-      <mesh position={[-PW / 2, 0, frameZ]}>
-        <boxGeometry args={[F_T, PH, F_DEPTH]} />
-        <meshStandardMaterial color="#141620" metalness={0.96} roughness={0.04} />
-      </mesh>
-      {/* Right post */}
-      <mesh position={[PW / 2, 0, frameZ]}>
-        <boxGeometry args={[F_T, PH, F_DEPTH]} />
-        <meshStandardMaterial color="#141620" metalness={0.96} roughness={0.04} />
+      {/* ── Bottom edge trim ── */}
+      <mesh position={[0, -PH / 2 - 0.001, 0]}>
+        <boxGeometry args={[PW + 0.002, 0.022, PD + 0.006]} />
+        <meshStandardMaterial color="#2a2f3d" metalness={0.88} roughness={0.22} />
       </mesh>
 
-      {/* ── Ladder rungs ───────────────────────────────────────────────── */}
-      {frameRungYs.map((y, i) => (
-        <mesh key={`rung${i}`} position={[0, y, frameZ]}>
-          <boxGeometry args={[PW - F_T * 2, F_T * 0.65, F_DEPTH * 0.55]} />
-          <meshStandardMaterial color="#1a1d28" metalness={0.94} roughness={0.06} />
+      {/* ── Rectangular slots on LEFT edge ── */}
+      {slotYs.map((y, i) => (
+        <mesh key={`sl${i}`} position={[-PW / 2, y, 0]}>
+          <boxGeometry args={[SLOT_W, SLOT_H, SLOT_D]} />
+          <meshStandardMaterial color="#0b0e16" roughness={0.55} metalness={0.45} />
+        </mesh>
+      ))}
+      {/* ── Rectangular slots on RIGHT edge ── */}
+      {slotYs.map((y, i) => (
+        <mesh key={`sr${i}`} position={[PW / 2, y, 0]}>
+          <boxGeometry args={[SLOT_W, SLOT_H, SLOT_D]} />
+          <meshStandardMaterial color="#0b0e16" roughness={0.55} metalness={0.45} />
         </mesh>
       ))}
 
-      {/* ── I-lock pins on outer edges only ────────────────────────────── */}
-      {showLeftPins && pinYs.map((y, i) => (
-        <mesh key={`pl${i}`}
-          position={[-(PW / 2 + 0.015), y, 0]}
-          rotation={[0, 0, Math.PI / 2]}
-        >
-          <cylinderGeometry args={[0.026, 0.020, 0.065, 10]} />
-          <meshStandardMaterial color="#0c0e18" roughness={0.15} metalness={0.70} />
-        </mesh>
-      ))}
-      {showRightPins && pinYs.map((y, i) => (
-        <mesh key={`pr${i}`}
-          position={[(PW / 2 + 0.015), y, 0]}
-          rotation={[0, 0, Math.PI / 2]}
-        >
-          <cylinderGeometry args={[0.026, 0.020, 0.065, 10]} />
-          <meshStandardMaterial color="#0c0e18" roughness={0.15} metalness={0.70} />
-        </mesh>
-      ))}
-
+      {/* ── Back ladder frame (steel reinforcement) ── */}
+      <BackLadder />
     </group>
   )
 }
 
-// ─── Assembly: scroll-inertia rotation, gentle float ─────────────────────────
+/* ═══════════════════════════════════════════════════════════════════
+   BACK LADDER — visible at any angled view, suggests structural ribs
+   ═══════════════════════════════════════════════════════════════════ */
+function BackLadder() {
+  const rungYs = useMemo(() => {
+    const n = 9
+    const reach = PH * 0.42
+    return Array.from({ length: n }, (_, i) => -reach + (2 * reach / (n - 1)) * i)
+  }, [])
+
+  const Z = -PD / 2 - 0.014
+
+  return (
+    <group>
+      {/* Two vertical posts */}
+      <mesh position={[-PW * 0.32, 0, Z]}>
+        <boxGeometry args={[0.022, PH * 0.92, 0.024]} />
+        <meshStandardMaterial color="#1a1f2a" metalness={0.92} roughness={0.12} />
+      </mesh>
+      <mesh position={[PW * 0.32, 0, Z]}>
+        <boxGeometry args={[0.022, PH * 0.92, 0.024]} />
+        <meshStandardMaterial color="#1a1f2a" metalness={0.92} roughness={0.12} />
+      </mesh>
+
+      {/* Horizontal rungs */}
+      {rungYs.map((y, i) => (
+        <mesh key={`rng${i}`} position={[0, y, Z]}>
+          <boxGeometry args={[PW * 0.72, 0.016, 0.018]} />
+          <meshStandardMaterial color="#1a1f2a" metalness={0.90} roughness={0.14} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   WALLER — a horizontal steel frame that wraps around the column
+   ═══════════════════════════════════════════════════════════════════ */
+function Waller({ y, size }) {
+  const T = 0.045          // bar cross-section
+  const overhang = 0.10    // how far it sticks past the column corners
+  const span = size + overhang * 2
+
+  return (
+    <group position={[0, y, 0]}>
+      <mesh position={[0, 0, size / 2 + overhang / 2]}>
+        <boxGeometry args={[span, T, T]} />
+        <meshStandardMaterial color="#3a455a" metalness={0.92} roughness={0.20} transparent />
+      </mesh>
+      <mesh position={[0, 0, -size / 2 - overhang / 2]}>
+        <boxGeometry args={[span, T, T]} />
+        <meshStandardMaterial color="#3a455a" metalness={0.92} roughness={0.20} transparent />
+      </mesh>
+      <mesh position={[size / 2 + overhang / 2, 0, 0]}>
+        <boxGeometry args={[T, T, span]} />
+        <meshStandardMaterial color="#3a455a" metalness={0.92} roughness={0.20} transparent />
+      </mesh>
+      <mesh position={[-size / 2 - overhang / 2, 0, 0]}>
+        <boxGeometry args={[T, T, span]} />
+        <meshStandardMaterial color="#3a455a" metalness={0.92} roughness={0.20} transparent />
+      </mesh>
+    </group>
+  )
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   ASSEMBLY — choreographs the row → column transformation
+   ═══════════════════════════════════════════════════════════════════ */
 function Assembly() {
-  const spinner    = useRef()
-  const floater    = useRef()
-  const prevP      = useRef(scrollStore.progress)
-  const angularVel = useRef(0)
+  const groupRef       = useRef()
+  const panelRefs      = [useRef(), useRef(), useRef(), useRef()]
+  const wallerGroupRef = useRef()
+  const smoothP        = useRef(0)
 
-  const step = PW + SEAM
+  useFrame((state) => {
+    /* Critically-damped follow toward scroll progress.
+       Each frame we move ~9 % of the remaining gap → ~180 ms to feel
+       fully responsive while killing jitter. */
+    const target = scrollStore.progress
+    smoothP.current += (target - smoothP.current) * 0.09
+    const p = smoothP.current
 
-  useFrame((state, delta) => {
-    if (!spinner.current || !floater.current) return
+    /* ── Assembly progress (row → column) ─────────────────────────
+       Begins at 18 % scroll, completes by 72 %. */
+    const assemblyT = smoothstep((p - 0.18) / 0.54)
+    const columnHalf = PW / 2
 
-    // Scroll impulse → inertia rotation
-    const cur = scrollStore.progress
-    const dP  = cur - prevP.current
-    prevP.current = cur
+    panelRefs.forEach((ref, i) => {
+      if (!ref.current) return
 
-    angularVel.current += dP * 16
-    angularVel.current *= 0.87     // friction (stops ~0.4s after scroll ends)
-    spinner.current.rotation.y += angularVel.current
+      // FROM: 4 panels in a single row
+      const fromX = (i - 1.5) * (PW + SEAM)
+      const fromZ = 0
+      const fromRotY = 0
 
-    // Subtle breathing
-    const t = state.clock.elapsedTime
-    spinner.current.rotation.x  = Math.sin(t * 0.30) * 0.025
-    floater.current.position.y  = Math.sin(t * 0.46) * 0.065
+      // TO: 4 faces of a square column
+      //   i=0 front, i=1 right, i=2 back, i=3 left
+      const angle = (i / 4) * Math.PI * 2
+      const toX = Math.sin(angle) * columnHalf
+      const toZ = Math.cos(angle) * columnHalf
+      const toRotY = angle
+
+      ref.current.position.x = lerp(fromX, toX, assemblyT)
+      ref.current.position.z = lerp(fromZ, toZ, assemblyT)
+      ref.current.rotation.y = lerp(fromRotY, toRotY, assemblyT)
+    })
+
+    /* ── Wallers: scale + fade in after column closes ───────────── */
+    const wallerT = smoothstep((p - 0.65) / 0.30)
+    if (wallerGroupRef.current) {
+      wallerGroupRef.current.visible = wallerT > 0.02
+      const s = 0.55 + wallerT * 0.45
+      wallerGroupRef.current.scale.set(s, 1, s)
+      wallerGroupRef.current.traverse((obj) => {
+        if (obj.isMesh && obj.material) obj.material.opacity = wallerT
+      })
+    }
+
+    /* ── Whole-assembly motion — subtle, cinematic, NO continuous spin ──
+       Initial pose: ~22° angled view so depth is always read.
+       Scroll adds a gentle camera-pan rotation (max ~45° over full scroll).
+       Camera "dolly-in" — scale grows as column forms so it stays prominent.
+       Position drifts slightly toward centre as the wide row collapses. */
+    if (groupRef.current) {
+      const t = state.clock.elapsedTime
+      const baseAngle   = 0.38                          // ≈ 22°
+      const scrollSwing = p * 0.80                      // gentle scroll-pan
+      const aliveSway   = Math.sin(t * 0.22) * 0.04     // ±2.3°
+      groupRef.current.rotation.y = baseAngle + scrollSwing + aliveSway
+
+      // Micro tilt + float — keeps it breathing
+      groupRef.current.rotation.x = Math.sin(t * 0.28) * 0.018
+      groupRef.current.position.y = Math.sin(t * 0.40) * 0.040
+
+      // Dolly-in: scale up as column forms (1.00 → 1.55)
+      const dollyScale = 1.00 + assemblyT * 0.55
+      groupRef.current.scale.setScalar(dollyScale)
+
+      // Drift toward centre as the row collapses (x: 1.8 → 1.4)
+      groupRef.current.position.x = lerp(1.80, 1.40, assemblyT)
+    }
   })
 
   return (
-    <group ref={floater} position={[1.5, 0, 0]}>
-      {/*
-        Initial rotation ~40° — shows front glint + side depth + rib peek.
-        As user scrolls, it rotates further revealing the back rib grid.
-      */}
-      <group ref={spinner} rotation={[0, 0.70, 0]} scale={[1.32, 1.32, 1.32]}>
-        <Panel position={[-step, 0, 0]} showLeftPins />
-        <Panel position={[0,    0, 0]} />
-        <Panel position={[step, 0, 0]} showRightPins />
+    <group ref={groupRef} position={[1.8, 0, 0]}>
+      {[0, 1, 2, 3].map((i) => (
+        <group key={i} ref={panelRefs[i]}>
+          <Panel />
+        </group>
+      ))}
+
+      {/* Wallers wrap around the column (3 levels) */}
+      <group ref={wallerGroupRef} visible={false}>
+        <Waller y={-PH * 0.30} size={PW} />
+        <Waller y={0}            size={PW} />
+        <Waller y={ PH * 0.30} size={PW} />
       </group>
     </group>
   )
 }
 
-// ─── Canvas ───────────────────────────────────────────────────────────────────
+/* ═══════════════════════════════════════════════════════════════════
+   CANVAS — studio lighting for the holographic grey read
+   ═══════════════════════════════════════════════════════════════════ */
 export default function FormworkScene() {
   return (
     <Canvas
-      camera={{ position: [-0.5, 0.5, 7.0], fov: 50 }}
+      camera={{ position: [-0.2, 0.6, 6.4], fov: 48 }}
       gl={{ alpha: true, antialias: true }}
       dpr={[1, 2]}
       style={{ width: '100%', height: '100%' }}
     >
-      {/* Sky-to-ground hemisphere — main ambient fill, keeps panels light grey */}
-      <hemisphereLight skyColor="#f0f2ff" groundColor="#d8dce8" intensity={1.60} />
+      {/* Bright sky/ground ambient — keeps grey light, not muddy */}
+      <hemisphereLight skyColor="#f4f6ff" groundColor="#d4d8e4" intensity={1.55} />
 
-      {/* Front key — broad catch light on face + iridescence trigger */}
-      <directionalLight position={[0, 2, 10]} intensity={2.20} color="#ffffff" />
+      {/* Front key — broad catch on face, triggers iridescence */}
+      <directionalLight position={[1, 3, 9]}   intensity={2.10} color="#ffffff" />
+      {/* Upper-right specular — sparkle on slot/trim edges */}
+      <directionalLight position={[7, 6, 3]}   intensity={1.30} color="#ffffff" />
+      {/* Left fill */}
+      <directionalLight position={[-5, 2, 4]}  intensity={0.85} color="#e6ecff" />
+      {/* Cool back rim */}
+      <directionalLight position={[-2, -3, -8]} intensity={0.50} color="#90a8d0" />
+      {/* Warm top-back rim */}
+      <directionalLight position={[2, 4, -7]}   intensity={0.32} color="#d4c898" />
 
-      {/* Upper-right specular — sparkle on rib edges */}
-      <directionalLight position={[8, 6, 4]}  intensity={1.40} color="#ffffff" />
-
-      {/* Left fill — keeps left face readable */}
-      <directionalLight position={[-6, 2, 3]} intensity={0.80} color="#e8ecff" />
-
-      {/* Cool back rim — separates ladder frame silhouette */}
-      <directionalLight position={[-2, -4, -8]} intensity={0.55} color="#8faad4" />
-
-      {/* Warm rim — top-back edge separation */}
-      <directionalLight position={[2, 4, -7]} intensity={0.30} color="#d4c898" />
-
-      {/* Brand accent points */}
-      <pointLight position={[-4, 5, 2]}  intensity={0.55} color="#7d2354" distance={14} />
-      <pointLight position={[5, -2, 3]}  intensity={0.22} color="#3a6080" distance={14} />
+      {/* Brand accent points — subtle magenta + blue glow */}
+      <pointLight position={[-4, 5, 3]} intensity={0.55} color="#7d2354" distance={14} />
+      <pointLight position={[5, -2, 3]} intensity={0.24} color="#3a6080" distance={14} />
 
       <Assembly />
     </Canvas>

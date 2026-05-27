@@ -105,12 +105,15 @@ h1, h2, h3, h4, h5 { font-family: var(--font-display); }
    ═══════════════════════════════════════════════════════════ */
 .scroll-zone {
   position: relative;
-  height: 270vh;            /* 170vh of scrollable range */
+  height: 340vh;            /* 240vh of scrollable range — cinematic pacing */
   /* Subtle dual-tone radial backdrop to give the 3D canvas depth */
   background:
-    radial-gradient(ellipse 70% 60% at 65% 38%, rgba(58,81,111,0.07), transparent),
-    radial-gradient(ellipse 55% 50% at 30% 65%, rgba(125,35,84,0.06), transparent),
+    radial-gradient(ellipse 70% 60% at 65% 38%, rgba(58,81,111,0.08), transparent),
+    radial-gradient(ellipse 55% 50% at 30% 65%, rgba(125,35,84,0.07), transparent),
     var(--smoke);
+}
+.sz-phase {
+  transition: opacity 0s linear, transform 0s linear; /* JS drives, no css conflict */
 }
 
 /* Left-to-right smoke gradient — keeps text legible over dark 3D panels */
