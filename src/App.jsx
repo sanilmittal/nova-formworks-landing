@@ -1,5 +1,5 @@
 import Nav from './components/Nav'
-import Hero from './components/Hero'
+import ScrollZone from './components/ScrollZone'
 import PainSlider from './components/PainSlider'
 import Stats from './components/Stats'
 import Features from './components/Features'
@@ -12,7 +12,7 @@ export default function App() {
     <>
       <Nav />
       <main>
-        <Hero />
+        <ScrollZone />
         <PainSlider />
         <Stats />
         <Features />
